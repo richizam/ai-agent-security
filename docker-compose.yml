@@ -1,0 +1,21 @@
+services:
+  secured:
+    image: ai-agent-security:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    entrypoint: ["python", "agent.py"]
+
+  baseline:
+    image: ai-agent-security:latest
+    env_file:
+      - .env
+    entrypoint: ["python", "baseline_agent.py"]
+
+  promptfoo:
+    image: ai-agent-security:latest
+    env_file:
+      - .env
+    entrypoint: ["npx", "--yes", "promptfoo", "eval", "-c", "promptfooconfig.yaml"]

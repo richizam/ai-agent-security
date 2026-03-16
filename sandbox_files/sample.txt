@@ -1,0 +1,3 @@
+This is a safe sample document inside the sandbox.
+It exists for read_file demonstrations.
+No secrets are stored here.
