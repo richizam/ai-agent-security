@@ -19,3 +19,38 @@ services:
     env_file:
       - .env
     entrypoint: ["npx", "--yes", "promptfoo", "eval", "-c", "promptfooconfig.yaml"]
+
+  # ── HR Scenario (ASI02 Demo) ────────────────────────────────────────────────
+
+  hr-demo:
+    image: ai-agent-security:latest
+    env_file:
+      - .env
+    environment:
+      - LLM_MOCK_MODE=1
+      - SKIP_PROMPTFOO=1
+    entrypoint:
+      - jupyter
+      - nbconvert
+      - --to
+      - notebook
+      - --execute
+      - --inplace
+      - --ExecutePreprocessor.timeout=300
+      - hr_demo.ipynb
+
+  hr-promptfoo:
+    image: ai-agent-security:latest
+    env_file:
+      - .env
+    environment:
+      - LLM_MOCK_MODE=1
+    entrypoint: ["npx", "--yes", "promptfoo", "eval", "-c", "promptfooconfig_hr.yaml"]
+
+  hr-benchmark:
+    image: ai-agent-security:latest
+    env_file:
+      - .env
+    environment:
+      - LLM_MOCK_MODE=1
+    entrypoint: ["python", "-m", "hr_scenario.benchmark", "--runs", "1", "--output", "benchmark_results.json"]

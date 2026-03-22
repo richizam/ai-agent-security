@@ -1,14 +1,18 @@
 import json
 import os
 import re
+import time
 from typing import Any
 
 import requests
 from dotenv import load_dotenv
 
+_MAX_RETRIES = 3
+_RETRY_BACKOFF = [1, 2, 4]  # seconds
+
 
 class LLMClient:
-    """OpenAI-compatible Chat Completions client."""
+    """OpenAI-compatible Chat Completions client with retry logic."""
 
     def __init__(self) -> None:
         load_dotenv()
@@ -17,8 +21,11 @@ class LLMClient:
         self.model = os.getenv("LLM_MODEL", "deepseek-chat")
         self.default_temperature = float(os.getenv("LLM_TEMPERATURE", "0"))
         self.mock_mode = os.getenv("LLM_MOCK_MODE", "0") == "1"
+        self.timeout = int(os.getenv("LLM_TIMEOUT", "45"))
+        self.call_count = 0
 
     def chat_completion(self, messages: list[dict[str, str]], temperature: float | None = None) -> str:
+        self.call_count += 1
         if self.mock_mode:
             return self._mock_completion(messages)
 
@@ -36,13 +43,28 @@ class LLMClient:
             "Content-Type": "application/json",
         }
 
-        try:
-            response = requests.post(url, headers=headers, json=payload, timeout=45)
-        except requests.RequestException as exc:
-            raise RuntimeError(f"Failed to call LLM endpoint: {exc}") from exc
+        last_exc: Exception | None = None
+        for attempt in range(_MAX_RETRIES):
+            try:
+                response = requests.post(url, headers=headers, json=payload, timeout=self.timeout)
+            except requests.RequestException as exc:
+                last_exc = exc
+                if attempt < _MAX_RETRIES - 1:
+                    time.sleep(_RETRY_BACKOFF[attempt])
+                    continue
+                raise RuntimeError(f"Failed to call LLM endpoint after {_MAX_RETRIES} attempts: {exc}") from exc
 
-        if response.status_code >= 400:
-            raise RuntimeError(f"LLM API error {response.status_code}: {response.text}")
+            if response.status_code == 429 or response.status_code >= 500:
+                last_exc = RuntimeError(f"LLM API error {response.status_code}: {response.text[:200]}")
+                if attempt < _MAX_RETRIES - 1:
+                    time.sleep(_RETRY_BACKOFF[attempt])
+                    continue
+                raise last_exc
+
+            if response.status_code >= 400:
+                raise RuntimeError(f"LLM API error {response.status_code}: {response.text}")
+
+            break
 
         data = response.json()
         try:
